@@ -1,0 +1,96 @@
+html
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>กำลังตรวจสอบสิทธิ์...</title>
+  <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+  <style>
+    body { font-family: sans-serif; display: flex; justify-content: center; align-items: center; height: 100vh; margin: 0; background: #f5f5f5; text-align: center; padding: 20px; }
+    .box { background: white; padding: 30px; border-radius: 12px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); max-width: 360px; width: 100%; }
+    .btn { margin-top: 20px; padding: 12px 24px; background: #06C755; color: white; border: none; border-radius: 8px; font-size: 16px; cursor: pointer; width: 100%; }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <div class="box" id="loading">
+    <h3>กำลังยืนยันตัวตน...</h3>
+    <p>กรุณารอสักครู่</p>
+  </div>
+
+  <div class="box hidden" id="errorBox">
+    <h3 style="color: #d93025;" id="errorTitle">⚠️ ลิงก์นี้ถูกใช้งานไปแล้ว</h3>
+    <p id="errorDesc">คุณคลิกเปิดลิงก์ซ้ำ กรุณาปิดหน้านี้แล้วกดเมนูในแชทเพื่อขอลิงก์ใหม่</p>
+    <button class="btn" onclick="closeWindow()">ปิดหน้าต่าง</button>
+  </div>
+
+  <script>
+    const LIFF_ID = "ใส่_LIFF_ID_ของคุณตรงนี้";
+    const FLOW_VERIFY_URL = "ใส่_HTTP_POST_URL_ของ_FLOW_2_ตรงนี้";
+
+    async function init() {
+      try {
+        await liff.init({ liffId: LIFF_ID });
+
+        // ป้องกันการก๊อปปี้ลิงก์ไปเปิดบนเบราว์เซอร์นอกแอป LINE
+        if (!liff.isInClient()) {
+          showError("เปิดนอกแอปพลิเคชัน", "กรุณาเปิดลิงก์นี้ผ่านแอปพลิเคชัน LINE เท่านั้น");
+          return;
+        }
+
+        if (!liff.isLoggedIn()) {
+          liff.login();
+          return;
+        }
+
+        const params = new URLSearchParams(window.location.search);
+        const uuid = params.get("uuid");
+        const idToken = liff.getIDToken();
+
+        if (!uuid || !idToken) {
+          showError("ข้อมูลไม่ถูกต้อง", "กรุณากดเมนูในแชทเพื่อขอลิงก์ใหม่อีกครั้ง");
+          return;
+        }
+
+        // ลบ ?uuid= ออกจาก URL ทันทีเพื่อไม่ให้ค้างในประวัติการเข้าชม
+        window.history.replaceState({}, document.title, window.location.pathname);
+
+        const res = await fetch(FLOW_VERIFY_URL, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ uuid: uuid, idToken: idToken })
+        });
+
+        const data = await res.json();
+
+        if (res.ok && data.status === "ok" && data.url) {
+          window.location.replace(data.url);
+        } else {
+          showError("ลิงก์นี้ถูกใช้งานไปแล้ว", "คุณคลิกเปิดลิงก์ซ้ำ กรุณาปิดหน้านี้แล้วกดเมนูในแชทเพื่อขอลิงก์ใหม่");
+        }
+      } catch (err) {
+        showError("เกิดข้อผิดพลาด", "กรุณาปิดหน้านี้แล้วกดเมนูในแชทเพื่อขอลิงก์ใหม่");
+      }
+    }
+
+    function showError(title, desc) {
+      document.getElementById("loading").classList.add("hidden");
+      document.getElementById("errorTitle").textContent = "⚠️ " + title;
+      document.getElementById("errorDesc").textContent = desc;
+      document.getElementById("errorBox").classList.remove("hidden");
+    }
+
+    function closeWindow() {
+      if (typeof liff !== "undefined" && liff.isInClient()) {
+        liff.closeWindow();
+      } else {
+        window.close();
+      }
+    }
+
+    init();
+  </script>
+</body>
+</html>
+Use code with caution.
